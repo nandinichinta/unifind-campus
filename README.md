@@ -11,7 +11,7 @@ A campus lost and found platform for students and campus staff. Students can pos
 
 ## Run locally
 
-Prerequisites: Java 17+ and Maven 3.9+. MySQL and Ollama are optional for the local demo.
+Prerequisites: Java 17+ and Maven 3.9+. MySQL and Ollama are optional for the local demo. Photos are stored locally under `uploads/` (JPEG/PNG, up to 5 MB).
 
 ```bash
 cd campus-lost-found
@@ -29,7 +29,7 @@ ollama pull llama3.2
 ollama serve
 ```
 
-The app defaults to `http://localhost:11434` and `llama3.2`. Override with `OLLAMA_URL` and `OLLAMA_MODEL`. New reports are sent to the local model for category and summary. The app also asks the model to rerank up to ten opposite-type candidate reports and explain the strongest matches; if Ollama is down, the deterministic multi-signal ranking is used. No report data is sent to a hosted AI service.
+The app defaults to `http://localhost:11434` and `llama3.2`. Override with `OLLAMA_URL` and `OLLAMA_MODEL`. New reports are sent to the local model for category and summary. Uploaded item photos are passed to Ollama using the default local `qwen3-vl:2b` vision model (or `OLLAMA_VISION_MODEL` override); otherwise report text analysis still works. The app also asks the model to rerank up to ten opposite-type candidate reports and explain the strongest matches; if Ollama is down, the deterministic multi-signal ranking is used. No report data is sent to a hosted AI service.
 
 ### Use MySQL
 

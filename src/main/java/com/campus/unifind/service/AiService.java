@@ -8,26 +8,29 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.multipart.MultipartFile;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.*;
 
 @Service
 public class AiService {
- private final RestClient client; private final ObjectMapper mapper=new ObjectMapper(); private final String model;
+ private final RestClient client; private final ObjectMapper mapper=new ObjectMapper(); private final String model; private final String visionModel;
  private static final List<String> CATEGORIES=List.of("Electronics","Accessories","Cards & IDs","Clothing","Books & Notes","Keys","Bags","Other");
- public AiService(@Value("${app.ollama.url}") String url,@Value("${app.ollama.model}") String model){HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();JdkClientHttpRequestFactory factory=new JdkClientHttpRequestFactory(http);factory.setReadTimeout(Duration.ofSeconds(18));this.client=RestClient.builder().baseUrl(url).requestFactory(factory).build();this.model=model;}
+ public AiService(@Value("${app.ollama.url}") String url,@Value("${app.ollama.model}") String model,@Value("${app.ollama.vision-model:qwen3-vl:2b}") String visionModel){HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();JdkClientHttpRequestFactory factory=new JdkClientHttpRequestFactory(http);factory.setReadTimeout(Duration.ofSeconds(90));this.client=RestClient.builder().baseUrl(url).requestFactory(factory).build();this.model=model;this.visionModel=visionModel;}
  public record Analysis(String category,String summary,boolean aiPowered){}
- public Analysis analyze(String title,String description){
+ public Analysis analyze(String title,String description){ return analyze(title,description,null); }
+ public Analysis analyze(String title,String description,MultipartFile photo){
   try {
-   String prompt="Analyze this campus lost or found report. Return ONLY JSON with category (one of "+String.join(", ",CATEGORIES)+") and summary (one concise sentence describing distinguishing attributes). Do not invent details. Report: "+title+". "+description;
-   Map<?,?> req=Map.of("model",model,"prompt",prompt,"stream",false,"format","json","options",Map.of("temperature",0.1));
+   String prompt="Analyze this campus lost or found report. Use the attached photo when present, but do not guess details that are not visible. Return ONLY JSON with category (one of "+String.join(", ",CATEGORIES)+") and summary (one concise sentence describing distinguishing attributes). Report: "+title+". "+description;
+   Map<String,Object> req=new HashMap<>();req.put("model",photo!=null&&!photo.isEmpty()&&!visionModel.isBlank()?visionModel:model);req.put("prompt",prompt);req.put("stream",false);req.put("format","json");req.put("options",Map.of("temperature",0.1));
+   if(photo!=null&&!photo.isEmpty())req.put("images",List.of(Base64.getEncoder().encodeToString(photo.getBytes())));
    String raw=client.post().uri("/api/generate").contentType(MediaType.APPLICATION_JSON).body(req).retrieve().body(String.class);
    JsonNode outer=mapper.readTree(raw); JsonNode answer=mapper.readTree(outer.path("response").asText());
    String category=answer.path("category").asText("Other"); if(!CATEGORIES.contains(category))category="Other";
    String summary=answer.path("summary").asText("Campus item reported for matching.");
    return new Analysis(category,summary,true);
-  } catch(Exception ignored){return new Analysis(detectCategory(title+" "+description),"Local matching uses the item details, category, place and date.",false);}
+  } catch(Exception ignored){if(photo!=null&&!photo.isEmpty())return analyze(title,description,null);return new Analysis(detectCategory(title+" "+description),"Local matching uses the item details, category, place and date.",false);}
  }
  public record Match(Item item,int score,String explanation){}
  public List<Match> matches(Item current,List<Item> all){
